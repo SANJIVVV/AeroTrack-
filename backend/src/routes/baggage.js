@@ -84,8 +84,7 @@ export function baggageRoutes(ctx) {
     );
     const flight = await Flight.findById(body.flightId);
     if (!flight) throw badRequest('Flight not found.');
-    // A bag on a demo flight becomes a demo bag: labelled DEMO, scannable only
-    // at demo checkpoints and removed by the demo reset.
+    // Real users register operational bags (isDemo: false) even on directory flights.
     if (['LANDED', 'CANCELLED', 'DEPARTED', 'IN_AIR'].includes(flight.status)) throw badRequest(`This flight is ${flight.status.toLowerCase()}; baggage cannot be registered.`);
     const count = await Baggage.countDocuments({ owner: req.user._id, flight: flight._id });
     if (count >= 10) throw conflict('LIMIT', 'You can register up to 10 bags per flight.');
@@ -100,7 +99,7 @@ export function baggageRoutes(ctx) {
           description: body.description,
           color: body.color ?? '',
           weightKg: body.weightKg ?? null,
-          isDemo: flight.isDemo,
+          isDemo: Boolean(req.user.isDemo),
         });
       } catch (err) {
         if (err.code !== 11000) throw err; // reference collision: retry

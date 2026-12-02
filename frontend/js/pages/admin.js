@@ -7,7 +7,7 @@ import { auth } from '../lib/auth.js';
 import { toast } from '../lib/toast.js';
 import { formatDateTime, formatRelative, titleCase } from '../lib/format.js';
 import { badge, button, callout, cardHeader, emptyState, errorState, field, input, openDialog, pageHeader, pagination, select, skeleton, spinner, stat, withBusy } from '../lib/ui.js';
-import { demoBadge } from '../components/common.js';
+import { demoBadge, statusBadge } from '../components/common.js';
 import { scopeSelect } from './staff.js';
 
 /* ---------------------------------- Charts ---------------------------------- */
@@ -183,8 +183,12 @@ export async function analyticsPage(ctx) {
     if (isAdmin) void adminOverview(slot('overview'), state.scope);
     body.innerHTML = String(spinner('Computing analytics'));
     let d;
+    let bagRes = { items: [], total: 0 };
     try {
-      d = await get('/admin/analytics', state);
+      [d, bagRes] = await Promise.all([
+        get('/admin/analytics', state),
+        get('/baggage', { scope: state.scope, status: state.status || undefined, pageSize: 20 }).catch(() => ({ items: [], total: 0 })),
+      ]);
     } catch (err) {
       body.innerHTML = String(errorState(err, true));
       return;
@@ -247,6 +251,26 @@ export async function analyticsPage(ctx) {
                 </li>`,
               )}
             </ul>`}
+      </section>
+      <section class="card mt-6">
+        ${cardHeader({ title: 'Registered baggage', subtitle: `${bagRes.total} in current scope`, action: html`<a href="/staff/baggage" class="btn btn-sm btn-ghost">Search all</a>` })}
+        ${bagRes.items.length === 0
+          ? html`<p class="p-5 small muted">No registered bags in this scope yet.</p>`
+          : html`<div class="table-wrap"><table class="table">
+              <thead><tr><th>Reference</th><th>Owner</th><th>Flight</th><th>Description</th><th>Status</th><th>Updated</th></tr></thead>
+              <tbody>
+                ${bagRes.items.map(
+                  (b) => html`<tr>
+                    <td><a href="/baggage/${b.reference}" class="mono semibold">${b.reference}</a> ${b.isDemo ? demoBadge() : ''}</td>
+                    <td>${b.ownerName ?? '—'}</td>
+                    <td class="mono">${b.flight?.flightNumber ?? '—'}</td>
+                    <td class="truncate">${b.description}${b.color ? ` (${b.color})` : ''}</td>
+                    <td>${statusBadge(b.status)}</td>
+                    <td class="muted xs">${formatRelative(b.updatedAt)}</td>
+                  </tr>`,
+                )}
+              </tbody>
+            </table></div>`}
       </section>
       <p class="mt-3 xs muted">Generated ${formatDateTime(d.generatedAt)}.</p>
     `);
